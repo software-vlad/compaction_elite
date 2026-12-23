@@ -1,10 +1,15 @@
-# Compaction Elite 🗜️ — The Summarization Engine
+# Compaction Elite 🗜️ — The Summarization Engine for AI Agents
 
-**The compaction provider that replaces OpenClaw's built-in summarizer with a MasterPrompt-grade compression engine.**
+**Stop waking up to amnesia.** Compaction Elite replaces OpenClaw's built-in, context-blind summarizer with a MasterPrompt-grade LLM compaction provider that writes one resumption-ready narrative instead of a deletion-based summary. It preserves the goal anchor, decisions with rationale, evidence lines, corrections-as-rules, parked items, standing instructions, verbatim identifiers, and pending asks — so the next turn resumes the work instead of starting over.
 
-Part of the Zoidberg OpenClaw plugin suite (`~/Code/openclaw_plugins/`): `master_prompt` + `sergeant` + `smartass` + `compaction_elite` + `tool_call_prompt`.
+Built for AI engineers running long autonomous agent sessions. Built for teams who need LLM context management that behaves like a good notebook, not a shredder. Built for anyone who has asked an agent to continue and received a blank slate with no memory of why the work mattered.
+
+If you work with prompt engineering, agent memory, summarization pipelines, context windows, autonomous LLM workflows, or long-running tool-call traces, this plugin is for you. It is small, self-contained, and reads its prompt fresh every time.
+
+**Part of the Zoidberg OpenClaw plugin suite:** `master_prompt` + `sergeant` + `smartass` + `compaction_elite` + `tool_call_prompt`.
 
 ---
+
 
 ## Why this exists
 
@@ -164,3 +169,50 @@ or restart the Gateway.
 - `sergeant` — mid-run supervisor with four verdict tiers.
 - `smartass` — background cleanup crew. Memory hygiene before compaction can delete it.
 - `tool_call_prompt` — tool-call output format for uncensored models.
+
+---
+
+## Keywords
+
+Compaction Elite
+OpenClaw plugin
+AI agents
+LLM agents
+LLM
+AI
+agent memory
+context management
+context window
+summarization
+summarization pipeline
+compaction
+compaction provider
+long context
+autonomous agents
+agent orchestration
+prompt engineering
+prompt
+LLM workflow
+workflow automation
+automation
+agent toolkit
+AI tools
+developer tools
+TypeScript
+Node.js
+open source
+self-hosted
+resumption
+amnesia
+memory preservation
+natural language processing
+NLP
+documentation
+knowledge base
+chat history
+conversation summarization
+tool calls
+agent memory
+OpenClaw
+plugins
+Zoidberg
