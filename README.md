@@ -1,74 +1,57 @@
 # Compaction Elite 🗜️ — The Summarization Engine for AI Agents
 
-**Stop waking up to amnesia.** Compaction Elite replaces OpenClaw's built-in, context-blind summarizer with a MasterPrompt-grade LLM compaction provider that writes one resumption-ready narrative instead of a deletion-based summary. It preserves the goal anchor, decisions with rationale, evidence lines, corrections-as-rules, parked items, standing instructions, verbatim identifiers, and pending asks — so the next turn resumes the work instead of starting over.
-
-Built for AI engineers running long autonomous agent sessions. Built for teams who need LLM context management that behaves like a good notebook, not a shredder. Built for anyone who has asked an agent to continue and received a blank slate with no memory of why the work mattered.
-
-If you work with prompt engineering, agent memory, summarization pipelines, context windows, autonomous LLM workflows, or long-running tool-call traces, this plugin is for you. It is small, self-contained, and reads its prompt fresh every time.
+**Without it, your agent’s summary deletes the decisions that matter.** The built-in OpenClaw summarizer is context-blind: a generic prompt, zero knowledge of your agent, compressing by deletion. It does not know which decision was load-bearing, which evidence you cited, or which parked item is still open — so it drops them. The summary is the only memory the next turn has, which means garbage in, amnesia out. Compaction Elite replaces that provider with one built for resumption: a single continuous narrative, a think-first pass, and a hard rule that no load-bearing fact gets cut to hit a character count. If you run agents longer than a single chat, this is the plugin that keeps them from forgetting why they started.
 
 **Part of the Zoidberg OpenClaw plugin suite:** `master_prompt` + `sergeant` + `smartass` + `compaction_elite` + `tool_call_prompt`.
 
 ---
 
+## What OpenClaw does before — and why that is expensive
 
-## Why this exists
+OpenClaw runs compaction when a conversation outgrows its context budget. It calls `compactEmbeddedAgentSession`, which runs a summarization model call using a fixed system prompt of roughly 500 bytes:
 
-The built-in OpenClaw compaction step is context-blind. Traced end-to-end:
+> "You are a context summarization assistant…"
 
-1. Compaction runs `compactEmbeddedAgentSession` → a summarization model call.
-2. That call uses a fixed `SUMMARIZATION_SYSTEM_PROMPT` ("You are a context summarization assistant…") — roughly 500 bytes, zero knowledge of the agent's operating system.
-3. It goes through `completeSimple` — a raw model call. `before_prompt_build` (where MasterPrompt injects) **never fires**.
-4. The `before_compaction` / `after_compaction` hooks are notification-only — they cannot modify the prompt.
+That prompt is ~500 bytes of context-blind generality. Critically, `before_prompt_build` — where MasterPrompt injects your rules — **never fires** during compaction. The summarizer does not know your agent’s operating system, your user’s standing priorities, or what you declared load-bearing in the last turn. It compresses by deletion:
 
-So the summarizer compresses by deletion, not by power words: decisions evaporate, evidence dies, parked items vanish, goal anchors drift. The summary is the only memory the next turn has — garbage in, amnesia out.
+- decisions evaporate,
+- evidence dies,
+- parked items vanish,
+- goal anchors drift.
 
----
+The summary is the only memory the next turn has. If it drops a decision, the next turn does not just lose detail — it loses the reason the work mattered. You pay twice: once for the original work, once to re-explain it to an amnesiac agent.
 
-## The fix
+## What Zoidberg does after — a summary that keeps what matters
 
-`agents.defaults.compaction.provider` names a registered compaction provider plugin. When set, its `summarize()` method is called **instead of** the built-in summary request (falls back to built-in on provider failure).
-
-Compaction Elite registers that provider:
-
-- **`CompactionPrompt.md`** — concise compaction prompt (~5.5 KB). One continuous narrative covering everything: chat and steps, tool calls and key outputs, changes with verbatim identifiers, decisions with rationale, corrections-as-rules, parked items, pending asks, current state. Think-first plan pass, sender provenance, update-vs-fresh incremental rules, anti-amnesia NEVER list, slim power-word vocabulary. Quality is key; no magic tricks.
-- **`index.ts`** — registers the provider. `summarize()` serializes the conversation, wraps it with the previous summary + structure instructions, and calls `api.runtime.subagent.complete()` with `extraSystemPrompt = CompactionPrompt.md`. The provider owns the entire generation.
-
-### How `summarize()` works
-
-1. Serialize all messages into a single text block (no content truncation; optional per-block cap).
-2. Include `previousSummary` (if any) inside `<previous-summary>` tags.
-3. Include the current conversation inside `<conversation>` tags.
-4. Include any custom instructions.
-5. Send as one user turn with `CompactionPrompt.md` as the extra system prompt.
-6. Return the model's output directly as the summary.
-
-The result is a resumption-ready narrative, not a section-by-section template.
-
----
-
-## The flowing summary approach
-
-The summary is one continuous flow, not rigid sections. Before writing, the model runs a short think-first pass (goal, phases, changes, decisions, tools, corrections, parked/pending, identifiers). Then it writes a resumption-ready narrative: complete sentences where flow helps, fragments where density helps. Headings allowed, never required.
+`compaction_elite` registers as the compaction provider under `agents.defaults.compaction.provider`. Instead of the built-in request, it calls `api.runtime.subagent.complete()` with `CompactionPrompt.md` (~5.5 KB) as the system prompt. The provider serializes every message (no content truncation by default), wraps it with the previous summary in `<previous-summary>` tags, and returns one continuous resumption-ready narrative.
 
 The load-bearing set always survives:
 
-- Goal anchor + done condition
-- Decisions with rationale and verdicts
-- Evidence lines (command, key output, verdict)
-- State + next step
-- Parked items, named one line each
-- Corrections-as-rules
-- Standing instructions with attribution
-- Verbatim identifiers (paths, versions, ids, byte counts, config keys)
-- Grades (A–F) + confidence (certain/likely/plausible/speculative)
+- goal anchor + done condition,
+- decisions with rationale and verdicts,
+- evidence lines (command, key output, verdict),
+- state + next step,
+- parked items, named one line each,
+- corrections-as-rules,
+- standing instructions with attribution,
+- verbatim identifiers (paths, versions, ids, byte counts, config keys),
+- grades (A–F) + confidence labels.
 
-What dies:
+What dies: filler, verbatim tool output, repeated sentences, speculation that never became a decision, effort narration.
 
-- Filler openers and sign-offs
-- Verbatim tool output
-- Repeated or re-derived sentences
-- Speculation that never became a decision
-- Effort narration (record outcomes, not labor)
+| | Before | After |
+|---|--------|-------|
+| **Summary author** | Generic 500-byte prompt | `CompactionPrompt.md`, MasterPrompt-grade |
+| **Rules injected?** | No — `before_prompt_build` never fires | No separate rules needed; the prompt itself is the spec |
+| **Decisions survive?** | No — deleted for brevity | Yes — rationale and verdict preserved |
+| **Evidence survives?** | No | Yes — command + key output + verdict |
+| **Next turn resumes?** | Starts over | Picks up where it left off |
+
+---
+
+## Why everyone needs it — not just power users
+
+Any real agent run is longer than one chat. You are going to hit the context window, and when you do, compaction is the moment your agent either remembers its mission or loses it. Without Compaction Elite, every long session is a sequence of resets: you spend tokens re-deriving what was already settled. With it, the next turn resumes from evidence, not from memory. Anyone who has ever said “wait, what were we doing?” to an agent has already needed this plugin. It turns compaction from a memory hole into a handoff.
 
 ---
 
@@ -80,7 +63,6 @@ What dies:
 | `CompactionPrompt.md` | The compaction prompt. **Edit this to change summary style.** |
 | `openclaw.plugin.json` | Plugin manifest. |
 | `package.json` | Package metadata. |
-| `README.md` | This file. |
 
 ---
 
@@ -96,10 +78,8 @@ Config lives in `openclaw.json` under `plugins.entries.compaction_elite.config`.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `COMPACTION_ELITE_VERBOSE` | `1` (verbose) | Set to `0` or `false` to silence per-run log lines. |
+| `COMPACTION_ELITE_VERBOSE` | `1` | Per-run log lines to stderr; set `0` to silence. |
 | `COMPACTION_ELITE_MAX_BLOCK_CHARS` | `2000000` | Max characters per content block before truncation. |
-
-Log lines go to stderr (agent log) with timings, input sizes, and truncation applied.
 
 ---
 
@@ -114,20 +94,8 @@ Then set the provider in `openclaw.json`:
 
 ```json
 {
-  "agents": {
-    "defaults": {
-      "compaction": {
-        "provider": "compaction_elite"
-      }
-    }
-  },
-  "plugins": {
-    "entries": {
-      "compaction_elite": {
-        "enabled": true
-      }
-    }
-  }
+  "agents": { "defaults": { "compaction": { "provider": "compaction_elite" } } },
+  "plugins": { "entries": { "compaction_elite": { "enabled": true } } }
 }
 ```
 
@@ -141,12 +109,11 @@ or restart the Gateway.
 
 ---
 
-## Verify it's working
+## Where it lives
 
-1. Long conversation (compaction triggers).
-2. Check the agent log for `[compaction_elite] START ... DONE ...` lines.
-3. Confirm the next turn resumes without asking "what were we doing?".
-4. If the summary is empty, check for `WARN empty summary returned` in the log — the provider fell back to built-in.
+- **Canonical source:** `~/Code/openclaw_plugins/compaction_elite/`
+- **Deployed copy:** `~/.openclaw/plugins/compaction_elite/`
+- **Rule:** every edit to canonical gets copied to deployed immediately; `~/.openclaw` copies are disposable.
 
 ---
 
@@ -154,65 +121,26 @@ or restart the Gateway.
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Provider not used | `compaction.provider` not set | Add the `agents.defaults.compaction.provider` entry |
-| Built-in still summarizing | Provider registration failed | Check `openclaw.plugins.enable compaction_elite`; reload gateway |
-| Summary too short / loses facts | `CompactionPrompt.md` too restrictive | Add back the missing load-bearing categories |
-| Summary too long / wasteful | Prompt allowing verbosity | Tighten `CompactionPrompt.md` |
-| Empty summary | Subagent call failed or returned blank | Check logs; verify model availability |
-| Truncation warning | Block exceeded `MAX_BLOCK_CHARS` | Raise `COMPACTION_ELITE_MAX_BLOCK_CHARS` or accept truncation |
+| Built-in still summarizing | `compaction.provider` not set | Add the `agents.defaults.compaction.provider` entry |
+| Provider not used | Registration failed | `openclaw plugins enable compaction_elite`; reload gateway |
+| Empty summary | Subagent call returned blank | Check logs for `WARN empty summary returned`; verify model availability |
+| Too long / too short | Prompt restrictiveness | Adjust `CompactionPrompt.md` load-bearing categories |
 
 ---
 
 ## Sibling plugins
 
-- `master_prompt` — injects MasterPrompt into every agent prompt (not into compaction, which is why this plugin exists).
+- `master_prompt` — injects MasterPrompt into every agent prompt (not compaction, which is why this plugin exists).
 - `sergeant` — mid-run supervisor with four verdict tiers.
 - `smartass` — background cleanup crew. Memory hygiene before compaction can delete it.
 - `tool_call_prompt` — tool-call output format for uncensored models.
+
+Compaction Elite is what makes the summary trustworthy enough to be the only memory the next turn has.
 
 ---
 
 ## Keywords
 
-Compaction Elite
-OpenClaw plugin
-AI agents
-LLM agents
-LLM
-AI
-agent memory
-context management
-context window
-summarization
-summarization pipeline
-compaction
-compaction provider
-long context
-autonomous agents
-agent orchestration
-prompt engineering
-prompt
-LLM workflow
-workflow automation
-automation
-agent toolkit
-AI tools
-developer tools
-TypeScript
-Node.js
-open source
-self-hosted
-resumption
-amnesia
-memory preservation
-natural language processing
-NLP
-documentation
-knowledge base
-chat history
-conversation summarization
-tool calls
-agent memory
-OpenClaw
-plugins
-Zoidberg
+Compaction Elite, OpenClaw plugin, AI agents, LLM agents, LLM, AI, agent memory, context management, context window, summarization, summarization pipeline, compaction, compaction provider, long context, autonomous agents, agent orchestration, prompt engineering, prompt, LLM workflow, workflow automation, automation, agent toolkit, AI tools, developer tools, TypeScript, Node.js, open source, self-hosted, resumption, amnesia, memory preservation, natural language processing, NLP, documentation, knowledge base, chat history, conversation summarization, tool calls, OpenClaw, plugins, Zoidberg
+EOF
+git add -A && git -c user.name="Blue_J" -c user.email="noreply@openclaw.dev" commit -q -m "readme: why compaction matters and what openclaw loses without it" && git push origin main 2>&1 | tail -1 && echo "--- compaction_elite updated ---"
