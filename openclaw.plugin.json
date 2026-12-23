@@ -1,0 +1,12 @@
+{
+  "id": "compaction_elite",
+  "name": "Compaction Elite",
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "agentId": { "type": "string" }
+    }
+  }
+}
